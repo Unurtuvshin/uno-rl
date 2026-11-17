@@ -1,12 +1,12 @@
 # uno-rl：UNOの強化学習（情報工学特論 GW 9班）
 
-簡略版UNOの環境と，5種類の学習手法（Sarsa，バケツリレー，Profit Sharing，モンテカルロ法，Q学習）を実装したものである．学習済みのモデル70個をブラウザで選び，ランダムとルールベースの相手と対戦する様子を見られる．
+簡略版UNOの環境と，5種類の学習手法（Sarsa，バケツリレー，Profit Sharing，モンテカルロ法，Q学習）を実装したものである．学習済みのモデルをブラウザで選び，ランダムとルールベースの相手と対戦する様子を見られる．
 
 ## すぐに見る
 
 `uno_player.html` をブラウザ（Chrome または Edge）で開く．インストールは要らない．
 
-- 学習手法，学習した試合数（10,000〜1,000,000），学習相手，対戦相手を選ぶと，そのモデルが新しい配札で試合を始める．
+- ルールセット（ルールごとに学習したモデルの集まり），学習手法，学習した試合数（10,000〜1,000,000），学習相手，対戦相手を選ぶと，そのモデルが新しい配札で試合を始める．
 - テーブルのカードの動き，手札の各カードの Q，選べる手ごとの Q の棒，選んだ手の Q の推移が表示される．
 - 選択欄の下に，そのモデルの学習直後の勝率（各2,000試合）が出る．
 - 「このモデルと対戦する」を押すと，あなたがカードを選んで選んだモデルと対戦できる．手札の各カードにそのモデルの Q が出るので，モデルがコーチだったらどの手を勧めるかが分かる．出せるカードをクリックし，山札をクリックして引き，+4 では色を選ぶ．「戻る」（← キー）で直前の自分の手を取り消せる．
@@ -23,8 +23,10 @@
 python test_env.py                       # 環境の確認．ALL OK と出ること（約1分）
 python run.py --algo sarsa --episodes 200000 --opp rule --seed 0   # 手法を1つだけ学習して評価
 python run.py --algo all --episodes 100000 --opp random --jobs 5   # 5手法を並列に学習
-python train_all.py                      # 学習済みモデル70個を作る（約3分，途中から再開できる）
+python train_all.py                      # 既定ルールの学習済みモデル70個を models/default/ に作る（約3分，途中から再開できる）
+python train_all.py --ruleset 名前 --rule n_colors=4   # 別のルールで models/名前/ に作る
 python build_page.py                     # models/ から uno_player.html を作る
+python collect.py                        # 全ブランチのモデルを集めて比べる（collected/summary.md）
 python watch.py --algo sarsa --episodes 20000                      # 手ごとの Q を文字で見る
 python watch.py --algo sarsa --episodes 200000 --html              # 1試合のアニメーションを書き出す
 python analyze.py --vs rule              # 行動の傾向を集計する（results/*_q.json を使う）
@@ -82,8 +84,9 @@ python check_js.py                       # ページのゲームが Python と�
 | `opponents.py` | ランダムとルールベースの相手 |
 | `algos/` | 学習手法とその共通部分 |
 | `run.py` | 学習・評価・結果の保存 |
-| `train_all.py` | 学習済みモデル70個を作る |
-| `models/` | 学習済みモデル（5手法 × 学習相手2種 × 7種類の試合数） |
+| `train_all.py` | ルールセットごとに学習済みモデル70個を作る |
+| `models/<ルールセット>/` | 学習済みモデル（5手法 × 学習相手2種 × 7種類の試合数）．`default` と `numbers-0-9-no-limit` がある |
+| `collect.py` | 全ブランチのモデルを集め，表（`collected/summary.md`）と全部入りのページを作る |
 | `build_page.py` | モデルとゲームを1つのHTMLにまとめる |
 | `uno_player.html` | モデルを選んで対戦を見るページ |
 | `web/engine.js` | ページ用のゲーム．Python のゲームを JavaScript に移したもの |
@@ -93,10 +96,10 @@ python check_js.py                       # ページのゲームが Python と�
 
 ## 共同開発と結果の共有
 
-学習済みモデルを `models/` で共有し，だれも0から学習し直さなくてよいようにする．手順は [CONTRIBUTING.md](CONTRIBUTING.md) を見る．
+学習済みモデルを `models/<ルールセット>/` で共有し，だれも0から学習し直さなくてよいようにする．ルールが違うモデルはルールセットのフォルダで分ける．手順は [CONTRIBUTING.md](CONTRIBUTING.md) を見る．
 
 ## 注意
 
-- ページは2人対戦で，現在の既定のルールだけに対応している．
-- `game.py`，`env.py`，`opponents.py` を変えたら，`web/engine.js` にも同じ変更を入れ，`python check_js.py` で確かめ，`models/` を作り直してから `python build_page.py` を実行する．
+- ページは2人対戦に対応している．ルールは，選んだモデルに記録されたものを使う（色の数，数字，カードの枚数，手札の上限は変えられる）．
+- `game.py`，`env.py`，`opponents.py` を変えたら，`web/engine.js` にも同じ変更を入れ，`python check_js.py` で確かめ，`models/default/` を作り直し（`--force`），`python build_page.py` を実行する．
 - 付属のモデルは `algos/` の参考実装で学習したものであり，勝率は1回の学習の結果である．

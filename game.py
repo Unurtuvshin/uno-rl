@@ -25,19 +25,23 @@ class Rules:
     draw_even_if_playable: bool = True        # False = may only draw when no card is playable
     auto_play_drawn: bool = False             # True = a playable drawn card is played at once
     max_turns: int = 500                      # moves (all players) before the game is a draw
+    # ((kind, n), ...) overrides how many copies of a card kind the deck holds. Defaults: NUM 2 per colour and value
+    # (value 0: 1), SKIP/REV/D2 2 per colour, WILD/D4 4 in total.  e.g. (("D2", 1), ("SKIP", 1)) = one +2 and one skip per colour
+    copies: tuple = ()
 
 
 def make_deck(rules):
+    cp = dict(rules.copies)
     deck = []
     for c in range(rules.n_colors):
         for v in rules.numbers:
-            deck += [(c, v)] * (1 if v == 0 else 2)
+            deck += [(c, v)] * (1 if v == 0 else cp.get("NUM", 2))
         for s in rules.specials:
             if s in ("SKIP", "REV", "D2"):
-                deck += [(c, KIND.index(s))] * 2
+                deck += [(c, KIND.index(s))] * cp.get(s, 2)
     for s in rules.specials:
         if s in ("WILD", "D4"):
-            deck += [(4, KIND.index(s))] * 4
+            deck += [(4, KIND.index(s))] * cp.get(s, 4)
     return deck
 
 

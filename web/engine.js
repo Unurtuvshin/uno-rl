@@ -7,7 +7,7 @@ const KIND = [...Array(10).fill('NUM'), 'SKIP', 'REV', 'D2', 'WILD', 'D4'];
 const DEFAULT_RULES = {
   n_players: 2, hand_size: 7, n_colors: 2, numbers: [1, 2], specials: ['SKIP', 'D2', 'D4'], hand_limit: 12,
   plus4_needs_no_color: false, stacking: [['D2', 'D2'], ['D4', 'D4'], ['D2', 'D4']],
-  draw_even_if_playable: true, auto_play_drawn: false, max_turns: 500,
+  draw_even_if_playable: true, auto_play_drawn: false, max_turns: 500, copies: [],
 };
 const FULL_RULES = { n_colors: 4, numbers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], specials: ['SKIP', 'REV', 'D2', 'WILD', 'D4'], hand_limit: 0 };
 const key = c => c[0] * 16 + c[1];
@@ -24,11 +24,12 @@ class Rng {                                   // mulberry32; only the page uses 
 function makeDeck(r) {
   const deck = [];
   const rep = (c, n) => { for (let i = 0; i < n; i++) deck.push([c[0], c[1]]); };
+  const cp = Object.fromEntries(r.copies || []), nb = (k, d) => (k in cp ? cp[k] : d);
   for (let c = 0; c < r.n_colors; c++) {
-    for (const v of r.numbers) rep([c, v], v === 0 ? 1 : 2);
-    for (const s of r.specials) if (s === 'SKIP' || s === 'REV' || s === 'D2') rep([c, KIND.indexOf(s)], 2);
+    for (const v of r.numbers) rep([c, v], v === 0 ? 1 : nb('NUM', 2));
+    for (const s of r.specials) if (s === 'SKIP' || s === 'REV' || s === 'D2') rep([c, KIND.indexOf(s)], nb(s, 2));
   }
-  for (const s of r.specials) if (s === 'WILD' || s === 'D4') rep([4, KIND.indexOf(s)], 4);
+  for (const s of r.specials) if (s === 'WILD' || s === 'D4') rep([4, KIND.indexOf(s)], nb(s, 4));
   return deck;
 }
 

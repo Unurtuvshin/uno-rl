@@ -69,6 +69,7 @@ input[type=range]{width:100%}
 </header>
 <style>header .langsel{margin-left:auto;display:flex;align-items:center;gap:6px}</style>
 <div class="picker">
+  <label><span data-i18n="lblRuleset"></span> <select id="ruleset"></select></label>
   <label><span data-i18n="lblAlgo"></span> <select id="algo"></select></label>
   <label><span data-i18n="lblEps"></span> <select id="eps"></select></label>
   <label><span data-i18n="lblTrain"></span> <select id="trainopp"><option value="rule" data-i18n="optRule"></option><option value="random" data-i18n="optRandom"></option></select></label>
@@ -132,14 +133,14 @@ const ALGO = {
 };
 const I18N = {
   en: {
-    lblAlgo: 'Learning method', lblEps: 'Episodes trained', lblTrain: 'Trained against', lblVs: 'Play against',
+    lblRuleset: 'Rule set', lblAlgo: 'Learning method', lblEps: 'Episodes trained', lblTrain: 'Trained against', lblVs: 'Play against',
     optRule: 'rule-based bot', optRandom: 'random bot', play: '▶ Play selected model',
     lblOpp: 'Opponent (face down)', lblYou: 'You (the agent)', back: '◀ Back', step: 'Step ▶', speed: 'Speed',
     btnPlay: '▶ Play', btnPause: '❚❚ Pause', btnReplay: '↻ Replay',
     h2Happened: 'WHAT JUST HAPPENED', h2Q: 'LEARNED VALUE Q(s,a) OF EACH LEGAL MOVE  (-1 = loss, +1 = win)', h2Chart: 'Q OF THE CHOSEN MOVE, DECISION BY DECISION',
     chartNote: 'In a won game the value should climb toward +1, in a lost game fall toward -1.', rankNote: 'colour#1 = the colour you hold the most cards of.',
     title: (a, n) => 'UNO model player: ' + a + ', ' + n + ' episodes',
-    sub: vs => 'plays ' + (vs === 'rule' ? 'the rule-based' : 'the random') + ' bot | greedy play, no learning | rules: 2 colours, numbers 1-2, skip/+2/+4, lose at 12 cards',
+    sub: (vs, rt) => 'plays ' + (vs === 'rule' ? 'the rule-based' : 'the random') + ' bot | greedy play, no learning | rules: ' + rt,
     tally: (w, l, d) => 'This session: ' + w + ' won, ' + l + ' lost' + (d ? ', ' + d + ' drawn' : ''),
     info: (m, pc) => 'Measured when trained (' + m.eval_games.toLocaleString() + ' greedy test games each): wins ' + pc(m.eval.random.win) + ' vs random bot, ' + pc(m.eval.rule.win) +
       ' vs rule-based bot  |  ' + m.n_states.toLocaleString() + ' situations learned  |  trained in ' + m.secs + ' s',
@@ -167,14 +168,14 @@ const I18N = {
     htally: (w, l, d) => 'You vs the model this session: ' + w + ' won, ' + l + ' lost' + (d ? ', ' + d + ' drawn' : ''),
   },
   ja: {
-    lblAlgo: '学習手法', lblEps: '学習した試合数', lblTrain: '学習相手', lblVs: '対戦相手',
+    lblRuleset: 'ルールセット', lblAlgo: '学習手法', lblEps: '学習した試合数', lblTrain: '学習相手', lblVs: '対戦相手',
     optRule: 'ルールベース', optRandom: 'ランダム', play: '▶ このモデルで対戦',
     lblOpp: '相手（裏向き）', lblYou: 'あなた（エージェント）', back: '◀ 戻る', step: '進む ▶', speed: '速さ',
     btnPlay: '▶ 再生', btnPause: '❚❚ 一時停止', btnReplay: '↻ もう一度',
     h2Happened: '直前の出来事', h2Q: '選べる手ごとの学習した価値 Q(s,a)  （−1 = 負け，+1 = 勝ち）', h2Chart: '選んだ手の Q の推移',
     chartNote: '勝つ試合では +1 に向かって上がり，負ける試合では −1 に向かって下がるはずである．', rankNote: '色順位1 = 手札に最も多い色．',
     title: (a, n) => 'UNOモデルプレイヤー：' + a + '，' + n + '試合学習',
-    sub: vs => (vs === 'rule' ? 'ルールベース' : 'ランダム') + 'の相手と対戦 ｜ グリーディ（学習なし） ｜ ルール：2色，数字1と2，スキップ・+2・+4，手札12枚で負け',
+    sub: (vs, rt) => (vs === 'rule' ? 'ルールベース' : 'ランダム') + 'の相手と対戦 ｜ グリーディ（学習なし） ｜ ルール：' + rt,
     tally: (w, l, d) => 'この回の成績：' + w + '勝 ' + l + '敗' + (d ? ' ' + d + '引き分け' : ''),
     info: (m, pc) => '学習直後の測定（各' + m.eval_games.toLocaleString() + '試合，グリーディ）：対ランダム ' + pc(m.eval.random.win) + '，対ルールベース ' + pc(m.eval.rule.win) +
       ' ｜ 学習した状況 ' + m.n_states.toLocaleString() + '個 ｜ 学習時間 ' + m.secs + '秒',
@@ -406,12 +407,25 @@ document.addEventListener('keydown', ev => {
   else if (ev.code === 'ArrowRight') stepOnce(1); else if (ev.code === 'ArrowLeft') stepOnce(-1);
 });
 const cache = {}; let gameNo = 0, counted = true; const tally = { w: 0, l: 0, d: 0 };
-const ids = Object.keys(MODELS);
-const algos = Object.keys(ALGO.en).filter(a => ids.some(i => MODELS[i].algo === a)), sizes = [...new Set(ids.map(i => MODELS[i].episodes))].sort((a, b) => a - b);
-$('algo').innerHTML = algos.map(a => '<option value="' + a + '"></option>').join('');
-$('eps').innerHTML = sizes.map(n => '<option value="' + n + '">' + n.toLocaleString() + '</option>').join('');
-$('eps').value = sizes[Math.min(4, sizes.length - 1)];
-function modelId() { return $('algo').value + '_' + $('trainopp').value + '_' + $('eps').value; }
+const ids = Object.keys(MODELS), rsets = [...new Set(ids.map(i => MODELS[i].ruleset))];
+$('ruleset').innerHTML = rsets.map(r => '<option>' + r + '</option>').join('');
+function fillOptions() {                     // method and episode lists come from the models of the chosen rule set
+  const ms = ids.map(i => MODELS[i]).filter(m => m.ruleset === $('ruleset').value);
+  const algos = [...new Set(ms.map(m => m.algo))], sizes = [...new Set(ms.map(m => m.episodes))].sort((a, b) => a - b);
+  const pa = $('algo').value, pe = $('eps').value;
+  $('algo').innerHTML = algos.map(a => '<option value="' + a + '">' + (ALGO[LANG][a] || a) + '</option>').join('');
+  $('eps').innerHTML = sizes.map(n => '<option value="' + n + '">' + n.toLocaleString() + '</option>').join('');
+  $('algo').value = algos.includes(pa) ? pa : algos[0];
+  $('eps').value = sizes.includes(+pe) ? pe : sizes[Math.min(4, sizes.length - 1)];
+}
+function curRules() { return (MODELS[modelId()] || ids.map(i => MODELS[i]).find(m => m.ruleset === $('ruleset').value)).rules; }
+function ruleText(r) {
+  const nm = r.numbers.length ? Math.min(...r.numbers) + '-' + Math.max(...r.numbers) : '-', sp = r.specials.map(k => NAMES[LANG].kind[k]).join('/'), n = UnoEngine.makeDeck(r).length;
+  return LANG === 'ja'
+    ? r.n_colors + '色，数字' + nm + '，' + sp + '，' + (r.hand_limit ? '手札' + r.hand_limit + '枚で負け' : '手札の上限なし') + '，山札' + n + '枚'
+    : r.n_colors + ' colours, numbers ' + nm + ', ' + sp + ', ' + (r.hand_limit ? 'lose at ' + r.hand_limit + ' cards' : 'no card limit') + ', deck of ' + n;
+}
+function modelId() { return $('ruleset').value + '/' + $('algo').value + '_' + $('trainopp').value + '_' + $('eps').value; }
 function getModel() {
   const id = modelId(); if (!MODELS[id]) return null;
   return cache[id] || (cache[id] = new UnoEngine.Model(MODELS[id]));
@@ -423,9 +437,9 @@ function showInfo() {
 const ht = { w: 0, l: 0, d: 0 };
 function updTally() { $('tally').textContent = mode === 'human' ? tr('htally', ht.w, ht.l, ht.d) : tr('tally', tally.w, tally.l, tally.d); }
 function setTitles() {
-  const a = $('algo').value || algos[0], n = +$('eps').value;
-  $('title').textContent = tr(mode === 'human' ? 'hTitle' : 'title', ALGO[LANG][a], n.toLocaleString());
-  $('sub').textContent = mode === 'human' ? tr('hSub') : tr('sub', $('vs').value);
+  const a = $('algo').value, n = +$('eps').value;
+  $('title').textContent = tr(mode === 'human' ? 'hTitle' : 'title', ALGO[LANG][a] || a, n.toLocaleString());
+  $('sub').textContent = mode === 'human' ? tr('hSub') + ' [' + ruleText(curRules()) + ']' : tr('sub', $('vs').value, ruleText(curRules()));
   document.title = LANG === 'ja' ? 'UNOモデルプレイヤー' : 'UNO model player';
 }
 function applyLang() {
@@ -441,13 +455,14 @@ function newGame() {
   token++; playing = false; loopId++; setPlayLabel();
   for (const k in shown) delete shown[k];
   gameNo++; counted = false;
-  E = UnoEngine.recordGame(model, $('vs').value, (Math.random() * 4294967296) >>> 0, UnoEngine.DEFAULT_RULES, gameNo);
+  E = UnoEngine.recordGame(model, $('vs').value, (Math.random() * 4294967296) >>> 0, curRules(), gameNo);
   M = { algo: $('algo').value, episodes: +$('eps').value, vs: $('vs').value };
   $('scrub').max = E.length - 1;
   setTitles();
   cur = 0; show(0, false).then(() => { playing = true; setPlayLabel(); loop(); });
 }
-['algo', 'eps', 'trainopp', 'vs'].forEach(id => { $(id).onchange = () => (mode === 'human' ? startHuman() : newGame()); });
+$('ruleset').addEventListener('change', fillOptions);
+['ruleset', 'algo', 'eps', 'trainopp', 'vs'].forEach(id => { $(id).onchange = () => (mode === 'human' ? startHuman() : newGame()); });
 $('humanbtn').onclick = () => startHuman();
 $('newgame').onclick = newGame;
 
@@ -459,7 +474,7 @@ function setModeUI() {
   $('vs').parentElement.style.display = h ? 'none' : '';
   $('prev').title = h ? tr('undoTip') : '';
   $('passbtn').textContent = tr('passBtn');
-  $('lblopp').textContent = h ? tr('lblOppModel', ALGO[LANG][$('algo').value]) : tr('lblOpp');
+  $('lblopp').textContent = h ? tr('lblOppModel', ALGO[LANG][$('algo').value] || $('algo').value) : tr('lblOpp');
   if (!h) { $('deck').classList.remove('clickable'); $('deck').onclick = null; }
 }
 const hSnap = g => ({ hand: g.hands[0].map(c => [...c]), opp: g.hands.slice(1).map(h => h.length), top: [g.top_color, g.top_value], pend: g.pend, deck: g.deck.length });
@@ -484,7 +499,7 @@ function hModelMoves() {                     // the model plays every turn that 
 function startHuman() {
   const model = getModel(); showInfo(); if (!model) return;
   token++; playing = false; loopId++; mode = 'human';
-  const rules = UnoEngine.DEFAULT_RULES, rng = new UnoEngine.Rng((Math.random() * 4294967296) >>> 0);
+  const rules = curRules(), rng = new UnoEngine.Rng((Math.random() * 4294967296) >>> 0);
   gameNo++;
   const g = new UnoEngine.Game(rules, rng, gameNo % rules.n_players);
   H = { g, rng, model, ab: new UnoEngine.Abstraction(rules), undo: [], qs: [], over: false, anim: true, events: [], dec: null, result: null };
@@ -588,7 +603,7 @@ function hFinishView(r) {
   $('cap').textContent = caption({ t: 'end', r: r === 'w' ? 1 : r === 'l' ? -1 : 0, why });
 }
 $('lang').onchange = ev => { LANG = ev.target.value; try { localStorage.setItem('uno-lang', LANG); } catch (e) {} applyLang(); };
-applyLang(); newGame();
+fillOptions(); applyLang(); newGame();
 </script>
 </body>
 </html>
