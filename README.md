@@ -91,6 +91,10 @@ python check_js.py                       # ページのゲームが Python と�
 | `watch.py`，`analyze.py` | 学習の様子の表示と行動の集計 |
 | `test_env.py` | 環境の確認 |
 
+## 共同開発と結果の共有
+
+学習済みモデルを `models/` で共有し，だれも0から学習し直さなくてよいようにする．手順は [CONTRIBUTING.md](CONTRIBUTING.md) を見る．
+
 ## 注意
 
 - ページは2人対戦で，現在の既定のルールだけに対応している．

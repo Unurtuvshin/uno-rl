@@ -39,9 +39,9 @@ def pack(ag, ranges):
 
 
 def job(cfg):
-    algo, opp, n, out = cfg
+    algo, opp, n, out, force = cfg
     path = os.path.join(out, f"{algo}_{opp}_{n}.json")
-    if os.path.exists(path):
+    if os.path.exists(path) and not force:
         return path, "skipped"
     rules, seed = Rules(), list(ALGOS).index(algo)
     ag, _, secs = train(ALGOS[algo], UnoEnv(rules, OPPONENTS[opp], seed), n, seed, max(n // 10, 1))
@@ -61,12 +61,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     p.add_argument("--sizes", default=",".join(map(str, SIZES)))
-    p.add_argument("--algo", default="all")
+    p.add_argument("--algo", default="all", help="one or more of the method names, comma separated")
+    p.add_argument("--force", action="store_true", help="retrain and overwrite existing models (use after changing your own algos/<name>.py)")
     a = p.parse_args()
     out = os.path.join(HERE, "models")
     os.makedirs(out, exist_ok=True)
     algos = list(ALGOS) if a.algo == "all" else a.algo.split(",")
-    cfgs = [(al, o, int(n), out) for n in sorted(map(int, a.sizes.split(",")), reverse=True) for al in algos for o in OPPONENTS]
+    cfgs = [(al, o, int(n), out, a.force) for n in sorted(map(int, a.sizes.split(",")), reverse=True) for al in algos for o in OPPONENTS]
     t0 = time.time()
     with ProcessPoolExecutor(a.jobs) as ex:
         for i, (path, msg) in enumerate(ex.map(job, cfgs), 1):
