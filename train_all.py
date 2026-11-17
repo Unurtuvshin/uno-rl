@@ -68,11 +68,33 @@ if __name__ == "__main__":
     p.add_argument("--force", action="store_true", help="retrain and overwrite existing models (use after changing your own algos/<name>.py)")
     p.add_argument("--ruleset", default=None, help="name of the rule set = folder under models/ (default: 'default' when no --rule is given)")
     p.add_argument("--rule", action="append", default=[], help="key=value like run.py, repeatable, e.g. --rule 'numbers=(1,)' --rule n_colors=4")
+    g = p.add_argument_group("shorthand for a general game (each is optional; unset ones keep the rule-sheet value)")
+    g.add_argument("--colors", type=int, choices=[1, 2, 3, 4], help="number of colours")
+    g.add_argument("--numbers", type=int, choices=range(1, 11), metavar="N", help="number cards 0..N-1 per colour (N = 1..10)")
+    g.add_argument("--d2", type=int, choices=range(0, 5), metavar="K", help="+2 cards per colour (0 = none)")
+    g.add_argument("--skip", type=int, choices=range(0, 5), metavar="K", help="skip cards per colour (0 = none)")
+    g.add_argument("--d4", type=int, choices=[0, 2, 4, 6, 8], help="+4 cards in the whole deck (0 = none)")
+    g.add_argument("--limit", type=int, help="lose when holding this many cards; 0 = no limit")
     a = p.parse_args()
-    if a.rule and not a.ruleset:
+    flags = {k: v for k, v in dict(c=a.colors, n=a.numbers, plus2x=a.d2, skipx=a.skip, plus4x=a.d4, limit=a.limit).items() if v is not None}
+    if (a.rule or flags) and not (a.ruleset or flags):
         p.error("--ruleset NAME is required together with --rule")
-    rd = dataclasses.asdict(parse_rules(a.rule))
-    name = a.ruleset or "default"
+    rules = parse_rules(a.rule)
+    if flags:                                  # shorthand flags override --rule and the rule sheet
+        r = dataclasses.asdict(rules)
+        cp, sp = dict(map(tuple, r["copies"])), [k for k in r["specials"]]
+        if a.colors is not None: r["n_colors"] = a.colors
+        if a.numbers is not None: r["numbers"] = tuple(range(a.numbers))
+        if a.limit is not None: r["hand_limit"] = a.limit
+        for flag, kind in ((a.d2, "D2"), (a.skip, "SKIP"), (a.d4, "D4")):
+            if flag is not None:
+                cp[kind] = flag
+                if flag and kind not in sp: sp.append(kind)
+                if not flag and kind in sp: sp.remove(kind)
+        r["specials"], r["copies"] = tuple(k for k in ("SKIP", "REV", "D2", "WILD", "D4") if k in sp), tuple(cp.items())
+        rules = Rules(**r)
+    rd = dataclasses.asdict(rules)
+    name = a.ruleset or ("-".join(f"{k}{v}" for k, v in flags.items()) if flags else "default")
     out = os.path.join(HERE, "models", name)
     os.makedirs(out, exist_ok=True)
     algos = list(ALGOS) if a.algo == "all" else a.algo.split(",")
