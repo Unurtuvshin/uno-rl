@@ -90,7 +90,23 @@ def test_algorithms_run():
         print(f"ok  {name:15} trains and evaluates (1500 games, {len(ag.Q)} states)")
 
 
+def test_rewards_only_at_end():
+    """r is 0 on every move before the end; a game cut at max_turns gives 0, or -1 with cap_is_loss."""
+    for cap in (False, True):
+        env, rng, seen = UnoEnv(Rules(max_turns=8, cap_is_loss=cap), seed=1), random.Random(2), set()
+        for _ in range(200):
+            s, legal = env.reset()
+            done = False
+            while not done:
+                s, legal, r, done = env.step(rng.choice(legal))
+                assert done or r == 0
+            if env.game.winner is None:
+                seen.add(r)
+        assert seen == {-1 if cap else 0}, (cap, seen)
+
+
 if __name__ == "__main__":
+    test_rewards_only_at_end()
     test_rules_terminate_and_conserve()
     test_symmetry()
     test_mdp_matches_deck()

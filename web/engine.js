@@ -163,7 +163,8 @@ const OPPONENTS = { random: randomOpp, rule: ruleOpp };
 // ---- env.py: abstraction of the game for seat 0
 class Abstraction {
   constructor(r) {
-    this.kinds = ['NUM', ...['SKIP', 'REV', 'D2', 'WILD', 'D4'].filter(k => r.specials.includes(k))];
+    this.split = r.number_choice ? 1 : 0;     // see Rules.number_choice in game.py; NUMX shares NUM's playable bit
+    this.kinds = ['NUM', ...(this.split ? ['NUMX'] : []), ...['SKIP', 'REV', 'D2', 'WILD', 'D4'].filter(k => r.specials.includes(k))];
     this.two = r.n_players === 2;
     if (this.two && this.kinds.includes('REV')) {
       this.kinds.splice(this.kinds.indexOf('REV'), 1);
@@ -171,7 +172,7 @@ class Abstraction {
     }
     this.nc = r.n_colors; this.lim = r.hand_limit;
     this.DRAW = this.kinds.length * this.nc; this.PASS = this.DRAW + 1; this.nActions = this.PASS + 1;
-    this.ranges = [this.lim ? this.lim - 1 : 5, this.lim ? this.lim - 1 : 4, this.nc, 4, 2, 2 ** this.kinds.length];
+    this.ranges = [this.lim ? this.lim - 1 : 5, this.lim ? this.lim - 1 : 4, this.nc, 4, 2, 2 ** (this.kinds.length - this.split)];
   }
   encode(g, seat) {                           // the state as seen by `seat` (default 0 = the agent); the game is symmetric
     seat = seat || 0;
@@ -188,7 +189,9 @@ class Abstraction {
         let k = KIND[m[1][1]];
         if (this.two && k === 'REV') k = 'SKIP';
         k = this.kinds.indexOf(k);
-        a = k * nc + rank[m[2]]; bits |= 1 << k;
+        bits |= 1 << (k - (this.split && k > 0 ? 1 : 0));
+        if (this.split && k === 0 && hand.some(c => c[1] === m[1][1] && c[0] !== m[1][0])) k = 1;   // NUMX
+        a = k * nc + rank[m[2]];
       }
       if (!by.has(a)) by.set(a, []);
       by.get(a).push(m);
@@ -212,6 +215,7 @@ function b64bytes(s) { const bin = atob(s), u = new Uint8Array(bin.length); for 
 class Model {
   constructor(m) {
     this.meta = m; this.nA = m.n_actions; this.ranges = m.ranges;
+    if (m.rowsMap) { this.rows = m.rowsMap; return; }       // a model trained in the browser (see createTrainer)
     const idx = new Uint16Array(b64bytes(m.idx).buffer), val = new Int16Array(b64bytes(m.val).buffer);
     this.rows = new Map();
     for (let i = 0; i < idx.length; i++) this.rows.set(idx[i], val.subarray(i * this.nA, (i + 1) * this.nA));
@@ -267,9 +271,10 @@ function recordGame(model, oppName, seed, rules, gameNo) {
     g.apply(rng.choice(by.get(act)));
     toAgent();
   }
-  const r = g.winner === null ? 0 : g.winner === 0 ? 1 : -1;
-  const why = g.winner === null ? 'draw' : !g.hands[g.winner].length ? 'emptied' : 'limit';
-  ev.push({ t: 'end', r, why, s: snap() });
+  const outcome = g.winner === null ? 'draw' : g.winner === 0 ? 'win' : 'loss';
+  const r = outcome === 'draw' ? (rules.cap_is_loss ? -1 : 0) : outcome === 'win' ? 1 : -1;
+  const why = outcome === 'draw' ? 'draw' : !g.hands[g.winner].length ? 'emptied' : 'limit';
+  ev.push({ t: 'end', r, outcome, why, s: snap() });
   return ev;
 }
 // fast win rate of a model vs a bot (no events), for the page's own statistics
@@ -292,6 +297,98 @@ function simulate(model, oppName, n, seed, rules) {
   return { win: w / n, loss: l / n, draw: 1 - (w + l) / n };
 }
 
-const API = { Rng, Game, Abstraction, Model, DEFAULT_RULES, FULL_RULES, OPPONENTS, randomOpp, ruleOpp, makeDeck, recordGame, simulate, KIND, key };
+// ---- training in the browser: port of env.py (UnoEnv) + algos/*.py, so any rule set can be trained on the page
+const stateIndex = (st, ranges) => { let i = 0; for (let k = 0; k < st.length; k++) i = i * ranges[k] + st[k]; return i; };
+class UnoEnv {
+  constructor(rules, oppName, rng) {
+    this.rules = rules; this.opp = OPPONENTS[oppName]; this.rng = rng; this.ab = new Abstraction(rules); this.nA = this.ab.nActions; this.games = 0;
+  }
+  _toAgent() { const g = this.game; while (!g.done && g.cur !== 0) g.apply(this.opp(g, g.cur, g.legal_moves(g.cur), this.rng)); }
+  _obs() {
+    if (this.game.done) { this.by = null; return [null, []]; }
+    const { state, by } = this.ab.encode(this.game); this.by = by;
+    return [stateIndex(state, this.ab.ranges), [...by.keys()]];
+  }
+  reset() {
+    do { this.game = new Game(this.rules, this.rng, this.games++ % this.rules.n_players); this._toAgent(); } while (this.game.done);
+    return this._obs();
+  }
+  step(a) {
+    this.game.apply(this.rng.choice(this.by.get(a))); this._toAgent();
+    const g = this.game, w = g.winner, r = !g.done ? 0 : w === 0 ? 1 : (w !== null || this.rules.cap_is_loss) ? -1 : 0, [s, legal] = this._obs();
+    return [s, legal, r, this.game.done];
+  }
+}
+class Agent {
+  constructor(algo, nA, seed) {
+    this.hp = algo.HP; this.nA = nA; this.rng = new Rng(seed); this.scale = algo.BID_SCALE ? this.hp.c_bid : 1; this.tau = this.hp.tau0;
+    this.Q = new Map(); this.N = new Map(); this.S = new Map();
+  }
+  q(s) { let r = this.Q.get(s); if (!r) { r = new Float64Array(this.nA); this.Q.set(s, r); } return r; }
+  select(s, legal) {                           // Boltzmann over the legal actions
+    const row = this.q(s), sc = this.scale, v = legal.map(a => row[a] * sc), m = Math.max(...v);
+    const w = v.map(x => Math.exp((x - m) / this.tau)); let t = w.reduce((a, b) => a + b, 0) * this.rng.random();
+    for (let i = 0; i < w.length; i++) { t -= w[i]; if (t <= 0) return legal[i]; }
+    return legal[legal.length - 1];
+  }
+}
+function rollout(ag, env) {                    // one whole game, returns [history, reward]
+  let [s, legal] = env.reset(); const hist = []; let r, done = false;
+  while (!done) { const a = ag.select(s, legal); hist.push([s, a]); [s, legal, r, done] = env.step(a); }
+  return [hist, r];
+}
+const ALGOS = {
+  sarsa: { HP: { alpha: 0.1, gamma: 0.99, tau0: 1, tau_min: 0.05 }, episode(ag, env) {
+    const { alpha, gamma } = ag.hp; let [s, legal] = env.reset(), a = ag.select(s, legal);
+    for (;;) {
+      const [s2, l2, r, done] = env.step(a), row = ag.q(s);
+      if (done) { row[a] += alpha * (r - row[a]); return r; }
+      const a2 = ag.select(s2, l2); row[a] += alpha * (r + gamma * ag.q(s2)[a2] - row[a]); s = s2; a = a2;
+    } } },
+  bucket_brigade: { HP: { c_bid: 0.1, tau0: 1, tau_min: 0.05 }, BID_SCALE: true, episode(ag, env) {
+    const c = ag.hp.c_bid; let [s, legal] = env.reset(), a = ag.select(s, legal);
+    for (;;) {
+      const [s2, l2, r, done] = env.step(a), row = ag.q(s);
+      if (done) { row[a] += r - c * row[a]; return r; }
+      const a2 = ag.select(s2, l2); row[a] += r + c * ag.q(s2)[a2] - c * row[a]; s = s2; a = a2;
+    } } },
+  profit_sharing: { HP: { c_bid: 0.1, gamma: 0.95, tau0: 1, tau_min: 0.05 }, episode(ag, env) {
+    const { c_bid: c, gamma } = ag.hp, [hist, r] = rollout(ag, env);
+    if (r !== 0) { const T = hist.length; hist.forEach(([st, at], t) => { const row = ag.q(st); row[at] += c * (r * Math.pow(gamma, T - 1 - t) - row[at]); }); }
+    return r; } },
+  monte_carlo: { HP: { tau0: 1, tau_min: 0.05, c_bid: 0 }, episode(ag, env) {
+    const [hist, r] = rollout(ag, env);
+    if (r !== 0) for (const [st, at] of hist) {
+      const k = st * 64 + at, n = (ag.N.get(k) || 0) + 1, tot = (ag.S.get(k) || 0) + r; ag.N.set(k, n); ag.S.set(k, tot); ag.q(st)[at] = tot / n;
+    }
+    return r; } },
+  qlearning: { HP: { alpha: 0.1, gamma: 0.99, tau0: 1, tau_min: 0.05 }, episode(ag, env) {
+    const { alpha, gamma } = ag.hp; let [s, legal] = env.reset();
+    for (;;) {
+      const a = ag.select(s, legal), [s2, l2, r, done] = env.step(a), row = ag.q(s);
+      if (done) { row[a] += alpha * (r - row[a]); return r; }
+      const q2 = ag.q(s2); row[a] += alpha * (r + gamma * Math.max(...l2.map(b => q2[b])) - row[a]); s = s2; legal = l2;
+    } } },
+};
+// run(ms) trains for about ms milliseconds so the page can show progress; toModel() gives an object the page can use like a saved model
+function createTrainer(algoName, rules, oppName, episodes, seed) {
+  const algo = ALGOS[algoName], rng = new Rng(seed), env = new UnoEnv(rules, oppName, rng), ag = new Agent(algo, env.nA, seed + 7919);
+  const decay = Math.pow(algo.HP.tau_min / algo.HP.tau0, 1 / episodes), t0 = Date.now(); let ep = 0;
+  return {
+    get progress() { return ep / episodes; },
+    get done() { return ep >= episodes; },
+    run(ms) { const t = Date.now(); while (ep < episodes && Date.now() - t < ms) { algo.episode(ag, env); ep++; ag.tau = Math.max(algo.HP.tau_min, ag.tau * decay); } },
+    toModel(evalGames) {
+      const rowsMap = new Map(); let n = 0;
+      for (const [s, row] of ag.Q) { if (!row.some(x => x)) continue; n++; rowsMap.set(s, Int16Array.from(row, v => Math.max(-32000, Math.min(32000, Math.round(v * ag.scale * 10000))))); }
+      const m = { algo: algoName, opp: oppName, episodes, n_states: n, secs: Math.round((Date.now() - t0) / 100) / 10, n_actions: env.nA, ranges: env.ab.ranges, rules, rowsMap, eval_games: evalGames, eval: {} };
+      const model = new Model(m);
+      for (const o of Object.keys(OPPONENTS)) m.eval[o] = simulate(model, o, evalGames, seed + 10000, rules);
+      return m;
+    },
+  };
+}
+
+const API = { createTrainer, ALGOS, Rng, Game, Abstraction, Model, DEFAULT_RULES, FULL_RULES, OPPONENTS, randomOpp, ruleOpp, makeDeck, recordGame, simulate, KIND, key };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.UnoEngine = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

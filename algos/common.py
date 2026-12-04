@@ -58,6 +58,6 @@ def evaluate(ag, env, n):
         done = False
         while not done:
             s, legal, r, done = env.step(ag.select(s, legal, greedy=True))
-        w += r == 1
-        l += r == -1
+        w += env.game.winner == 0                 # from the game, not r: with cap_is_loss a capped game has r = -1
+        l += env.game.winner not in (0, None)
     return w / n, 1 - (w + l) / n, l / n

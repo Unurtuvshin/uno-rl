@@ -28,6 +28,13 @@ class Rules:
     # ((kind, n), ...) overrides how many copies of a card kind the deck holds. Defaults: NUM 2 per colour and value
     # (value 0: 1), SKIP/REV/D2 2 per colour, WILD/D4 4 in total.  e.g. (("D2", 1), ("SKIP", 1)) = one +2 and one skip per colour
     copies: tuple = ()
+    # Not a game rule: read only by env.py. True = the agent picks which number card to play: "NUM" (a number not held
+    # in another colour) or "NUMX" (a number also held in another colour, so a later colour change stays possible).
+    # False = one "NUM" action, the card is picked at random (all models trained before 12/2026).
+    number_choice: bool = False
+    # Not a game rule: read only by env.py. True = a game that hits max_turns gives the learner reward -1 (not 0), so
+    # stalling by drawing is never free. Win-rate tables still count such games as draws.
+    cap_is_loss: bool = False
 
 
 def make_deck(rules):

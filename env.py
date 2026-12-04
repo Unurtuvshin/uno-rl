@@ -11,7 +11,8 @@ from opponents import random_opp
 
 class Abstraction:
     def __init__(self, rules):
-        self.kinds = ["NUM"] + [k for k in ("SKIP", "REV", "D2", "WILD", "D4") if k in rules.specials]
+        self.split = rules.number_choice           # see Rules.number_choice; NUMX shares NUM's playable bit
+        self.kinds = ["NUM"] + ["NUMX"] * self.split + [k for k in ("SKIP", "REV", "D2", "WILD", "D4") if k in rules.specials]
         self.two = rules.n_players == 2
         if self.two and "REV" in self.kinds:        # reverse acts as skip with 2 players
             self.kinds.remove("REV")
@@ -21,7 +22,7 @@ class Abstraction:
         self.DRAW = len(self.kinds) * self.nc
         self.PASS = self.DRAW + 1
         self.n_actions = self.PASS + 1
-        self.ranges = (self.lim - 1 if self.lim else 5, self.lim - 1 if self.lim else 4, self.nc, 4, 2, 2 ** len(self.kinds))
+        self.ranges = (self.lim - 1 if self.lim else 5, self.lim - 1 if self.lim else 4, self.nc, 4, 2, 2 ** (len(self.kinds) - self.split))
         self.n_states_max = 1
         for x in self.ranges:
             self.n_states_max *= x
@@ -45,8 +46,10 @@ class Abstraction:
                 if self.two and k == "REV":
                     k = "SKIP"
                 k = self.kinds.index(k)
+                bits |= 1 << (k - (self.split and k > 0))
+                if self.split and k == 0 and any(c[1] == m[1][1] and c[0] != m[1][0] for c in hand):
+                    k = 1                         # NUMX
                 a = k * self.nc + rank[m[2]]
-                bits |= 1 << k
             by.setdefault(a, []).append(m)
         n, o = len(hand), min(len(h) for i, h in enumerate(game.hands) if i != seat)
         pend = 0 if not game.pend else 1 if game.pend == 2 else 2 if game.pend == 4 else 3
@@ -99,6 +102,6 @@ class UnoEnv:
         self.game.apply(self.rng.choice(self.moves[a]))   # random among cards equivalent under the abstraction
         self._to_agent()
         w = self.game.winner
-        r = 0 if w is None else (1 if w == 0 else -1)
+        r = 0 if not self.game.done else (1 if w == 0 else -1 if w is not None or self.rules.cap_is_loss else 0)  # w None = hit max_turns
         s, legal = self._obs()
         return s, legal, r, self.game.done

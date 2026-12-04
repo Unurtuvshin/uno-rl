@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FULL = dict(n_colors=4, numbers=tuple(range(10)), specials=("SKIP", "REV", "D2", "WILD", "D4"), hand_limit=0)
 VARIANTS = {"default": {}, "full": FULL, "no stacking, official +4": dict(stacking=(), plus4_needs_no_color=True, **FULL),
             "no draw if playable": dict(draw_even_if_playable=False),
+            "numbers 0-9, number choice": dict(numbers=tuple(range(10)), hand_limit=0, draw_even_if_playable=False, number_choice=True),
             "4 colours, 1 skip/+2 each": dict(n_colors=4, numbers=(1,), copies=(("SKIP", 1), ("D2", 1), ("D4", 4), ("NUM", 2)))}
 
 
