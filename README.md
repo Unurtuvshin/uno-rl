@@ -19,11 +19,24 @@
 python repeats.py                            # 4ルール × 4手法 × 5回．結果は results/repeats/ にあり，あるものは飛ばす
 python analysis/make_analysis.py analysis    # 表（analysis/tables.md）と図を作る（matplotlib が要る）
 python analysis/baseline.py .                # ルールbotの基準の勝率
+python analysis/significance.py              # モンテカルロ法と他の手法の差の検定（Welch t検定）
 ```
 
 - 学習したモデルを見る・対戦する：`uno_player_4rules.html` をダウンロードしてブラウザで開く．
 - 勝率と行動の表：[analysis/tables.md](analysis/tables.md)
+- 80回分の生データ：[results/repeats/](results/repeats/)（1回につき1つの JSON．勝率，行動の割合，学習曲線が入っている）
 - 同じ乱数の種なら，同じ結果になる．
+
+結果（対ルールbotの勝率％，5回の平均，20万ゲーム学習，各2,000ゲームで評価）：
+
+| ルール | Sarsa | バケツリレー | Profit Sharing | モンテカルロ法 |
+| --- | --- | --- | --- | --- |
+| 基本 | 48.0 | 49.0 | 44.3 | **53.2** |
+| 4色 | 38.7 | 43.4 | 22.3 | **49.5** |
+| +札少なめ | 46.0 | 46.8 | 44.5 | **51.8** |
+| 重ね出しなし | 42.6 | 46.4 | 39.3 | **52.0** |
+
+モンテカルロ法の平均は4つのルールすべてで1位だった．他の手法との差は12組すべてで p < 0.05（多重比較の補正なし）．Holm法で補正すると有意なのは4組である．
 
 ## すぐに見る
 
