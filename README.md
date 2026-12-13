@@ -2,6 +2,29 @@
 
 簡略版UNOの環境と，5種類の学習手法（Sarsa，バケツリレー，Profit Sharing，モンテカルロ法，Q学習）を実装したものである．学習済みのモデルをブラウザで選び，ランダムとルールベースの相手と対戦する様子を見られる．
 
+## 発表（12/14）の実験：4つのルール × 4つの手法
+
+発表の結果は，次のコマンドで作った．下の「ゲームのルール」は最初の既定ルールで，発表のルールとは違う．
+
+| ルール | 変更点 | 枚数 |
+| --- | --- | --- |
+| `r1-base` 基本 | 2色，数字0〜9，手札の上限なし，重ね出しあり | 50 |
+| `r2-4colours` 4色 | 色を4色に | 96 |
+| `r3-fewer-plus` +札少なめ | +2を各色1枚，+4を2枚に | 46 |
+| `r4-no-stacking` 重ね出しなし | +2・+4に重ねて出せない | 50 |
+
+手法の担当：Sarsa（ウヌルー），バケツリレー（森岡），Profit Sharing（浦久保），モンテカルロ法（塚）．結果は全て `algos/` の共通の参考実装によるものである．
+
+```bash
+python repeats.py                            # 4ルール × 4手法 × 5回．結果は results/repeats/ にあり，あるものは飛ばす
+python analysis/make_analysis.py analysis    # 表（analysis/tables.md）と図を作る（matplotlib が要る）
+python analysis/baseline.py .                # ルールbotの基準の勝率
+```
+
+- 学習したモデルを見る・対戦する：`uno_player_4rules.html` をダウンロードしてブラウザで開く．
+- 勝率と行動の表：[analysis/tables.md](analysis/tables.md)
+- 同じ乱数の種なら，同じ結果になる．
+
 ## すぐに見る
 
 `uno_player.html` をブラウザ（Chrome または Edge）で開く．インストールは要らない．
